@@ -3,60 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nihongo Kaiwa Simulator</title>
+    <title>Nihongo Kaiwa AI Trainer</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
     <!-- MAIN MENU -->
     <div id="main-menu" class="screen active">
-        <h1 class="glitch" data-text="NIHONGO KAIWA">NIHONGO KAIWA</h1>
+        <h1 class="title">NIHONGO KAIWA</h1>
+        <p class="subtitle">AI Interactive Conversation Simulator</p>
         <div class="menu-buttons">
-            <button onclick="nav('start-menu')">Start Training</button>
+            <button onclick="nav('level-menu')">Start Training</button>
             <button onclick="nav('settings-menu')">Settings</button>
-            <button onclick="alert('Progress sistem sedang dikembangkan')">History Score</button>
         </div>
     </div>
 
-    <!-- START MENU -->
-    <div id="start-menu" class="screen">
-        <h2>Select Level</h2>
-        <button onclick="startGame('Easy')">Easy (JLPT N5 / JFT A1-A2.1)</button>
-        <button onclick="startGame('Normal')">Normal (JLPT N4 / JFT A2.2-A2)</button>
-        <button onclick="startGame('ハード')">ハード (JLPT N3)</button>
-        <button onclick="startGame('Very Hard')">Very Hard (JLPT N2)</button>
-        <button onclick="startGame('Super Hard')">Super Hard (JLPT N1)</button>
-        <button onclick="nav('main-menu')" class="back-btn">Back</button>
+    <!-- LEVEL SELECTION MENU -->
+    <div id="level-menu" class="screen">
+        <h2>Pilih Tingkat Kesulitan</h2>
+        <button onclick="selectLevel('Easy')">Easy (JLPT N5 / JFT A1-A2.1)</button>
+        <button onclick="selectLevel('Normal')">Normal (JLPT N4 / JFT A2.2-A2)</button>
+        <button onclick="selectLevel('ハード')">ハード (JLPT N3)</button>
+        <button onclick="selectLevel('Very Hard')">Very Hard (JLPT N2)</button>
+        <button onclick="selectLevel('Super Hard')">Super Hard (JLPT N1)</button>
+        <button onclick="nav('main-menu')" class="back-btn">Kembali</button>
+    </div>
+
+    <!-- TOPIC SELECTION MENU (NEW FEATURE) -->
+    <div id="topic-menu" class="screen">
+        <h2 id="selected-level-title">Level: -</h2>
+        <h3>Pilih Topik Percakapan</h3>
+        
+        <div class="topic-card" onclick="startSession('TopicA')">
+            <h4>Topik A: Kehidupan Sehari-hari & Hobi</h4>
+            <p>Latihan perkenalan, aktivitas harian, makanan favorit, dan rencana liburan.</p>
+        </div>
+
+        <div class="topic-card" onclick="startSession('TopicB')">
+            <h4>Topik B: Situasi Praktis & Roleplay</h4>
+            <p>Latihan pemesanan makanan, belanja di konbini, menanyakan arah, dan kebutuhan perjalanan.</p>
+        </div>
+
+        <button onclick="nav('level-menu')" class="back-btn">Ganti Level</button>
     </div>
 
     <!-- SETTINGS MENU -->
     <div id="settings-menu" class="screen">
-        <h2>Settings</h2>
+        <h2>Pengaturan Suara</h2>
         <div class="setting-group">
-            <label>Audio Partner Voice:</label>
+            <label for="audio-gender">Pengisi Suara AI Partner:</label>
             <select id="audio-gender">
-                <option value="female">Female (Native)</option>
-                <option value="male">Male (Native)</option>
+                <option value="female">Wanita (Native Japanese)</option>
+                <option value="male">Pria (Native Japanese)</option>
             </select>
         </div>
-        <button onclick="nav('main-menu')" class="back-btn">Save & Back</button>
+        <button onclick="nav('main-menu')" class="back-btn">Simpan & Kembali</button>
     </div>
 
     <!-- GAME SCREEN -->
     <div id="game-screen" class="screen">
         <div class="header-info">
-            <h3 id="level-display">Level: -</h3>
-            <button onclick="nav('main-menu')" class="pause-btn">Pause</button>
+            <span id="level-display">Level: -</span>
+            <button onclick="nav('main-menu')" class="pause-btn">Keluar</button>
         </div>
         
         <div id="chat-box"></div>
         
         <div class="controls">
             <button id="mic-btn" onclick="toggleMic()">🎤</button>
-            <p id="status-text">Klik mic untuk berbicara (Bahasa Jepang)</p>
+            <p id="status-text">Klik Mic untuk menjawab (Bahasa Jepang)</p>
         </div>
         
         <div class="suggestions-panel">
-            <h4>Opsi Balasan:</h4>
+            <h4>Pilihan Balasan Cepat (Klik/Ucapkan):</h4>
             <div id="dialogue-options" class="options-container"></div>
         </div>
     </div>
