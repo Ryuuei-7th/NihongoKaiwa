@@ -13,7 +13,10 @@ let chatHistory = [];
 let recognition = null;
 let ttsTimeout = null;
 
-// INISIALISASI SAAT HALAMAN DIMUAT
+// GLOBAL VARIABLE UNTUK MENCEGAH BUG CHROME GARBAGE COLLECTION
+let globalUtterance = null;
+let audioUnlocked = false;
+
 document.addEventListener('DOMContentLoaded', () => {
     setupSpeechRecognition();
 });
@@ -23,28 +26,36 @@ function nav(screenId) {
     document.getElementById(screenId).classList.add('active');
 }
 
-// ALUR PEMILIHAN TOPIK
+// 1. UNLOCK AUDIO PADA KLIK PERTAMA
+function unlockAudio() {
+    if (!audioUnlocked && 'speechSynthesis' in window) {
+        const dummy = new SpeechSynthesisUtterance('');
+        window.speechSynthesis.speak(dummy);
+        audioUnlocked = true;
+    }
+}
+
 function selectLevel(level) {
+    unlockAudio(); // Buka kunci audio saat user memilih level
     currentLevel = level;
     document.getElementById('selected-level-title').innerText = `Level: ${level}`;
     nav('topic-menu');
 }
 
 function startSession(topic) {
+    unlockAudio();
     currentTopic = topic;
-    chatHistory = []; // Reset riwayat percakapan baru
+    chatHistory = []; 
     
-    document.getElementById('level-display').innerText = `${currentLevel} | ${topic === 'TopicA' ? 'Topik A (Hobi/Harian)' : 'Topik B (Situasi Praktis)'}`;
+    document.getElementById('level-display').innerText = `${currentLevel} | ${topic === 'TopicA' ? 'Topik A' : 'Topik B'}`;
     document.getElementById('chat-box').innerHTML = "";
     
     nav('game-screen');
     setGameState(STATE.IDLE);
 
-    // AI Memulai Percakapan Pertama Kali
-    processConversation("");
+    processConversation(""); 
 }
 
-// MANAJEMEN STATUS GAME & UI
 function setGameState(newState) {
     currentState = newState;
     const statusText = document.getElementById('status-text');
@@ -77,16 +88,16 @@ function setGameState(newState) {
             statusText.innerText = "🔊 AI sedang berbicara...";
             statusText.style.color = "#00ff66";
             micBtn.classList.remove('recording');
-            micBtn.disabled = false; // Memungkinkan penghentian suara jika diklik
+            micBtn.disabled = false; 
             break;
     }
 }
 
-// SETUP SPEECH RECOGNITION (MIC)
+// 2. SETUP MIC DENGAN ERROR HANDLING YANG LEBIH BAIK
 function setupSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-        document.getElementById('status-text').innerText = "Browser tidak mendukung Mic. Gunakan Google Chrome.";
+        document.getElementById('status-text').innerText = "Browser tidak mendukung Mic. Gunakan Chrome.";
         return;
     }
 
@@ -101,14 +112,18 @@ function setupSpeechRecognition() {
 
     recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
-        addChat("You", transcript);
-        processConversation(transcript);
+        if (transcript.trim() !== "") {
+            addChat("You", transcript);
+            processConversation(transcript);
+        } else {
+            setGameState(STATE.IDLE);
+        }
     };
 
     recognition.onerror = (event) => {
-        console.warn("STT Warning/Error:", event.error);
-        if (event.error !== 'no-speech') {
-            alert("Terjadi kendala pada mikrofon: " + event.error);
+        console.warn("STT Error:", event.error);
+        if (event.error === 'not-allowed') {
+            alert("Akses mikrofon ditolak. Izinkan mikrofon di pengaturan browser Anda.");
         }
         setGameState(STATE.IDLE);
     };
@@ -123,11 +138,15 @@ function setupSpeechRecognition() {
 function toggleMic() {
     if (!recognition) return;
 
-    // Jika AI sedang berbicara, hentikan suara AI lalu mulai mendengarkan
     if (currentState === STATE.SPEAKING) {
-        window.speechSynthesis.cancel();
+        window.speechSynthesis.cancel(); // Matikan suara AI
         clearTimeout(ttsTimeout);
-        recognition.start();
+        setGameState(STATE.IDLE);
+        
+        // Beri jeda 300ms agar browser benar-benar mematikan speaker sebelum menyalakan mic
+        setTimeout(() => {
+            try { recognition.start(); } catch(e) { console.log(e); }
+        }, 300);
         return;
     }
 
@@ -136,7 +155,7 @@ function toggleMic() {
             recognition.start();
         } catch (e) {
             recognition.stop();
-            setTimeout(() => recognition.start(), 200);
+            setTimeout(() => recognition.start(), 300);
         }
     } else if (currentState === STATE.LISTENING) {
         recognition.stop();
@@ -144,22 +163,23 @@ function toggleMic() {
     }
 }
 
-// SETUP TEXT-TO-SPEECH (SPEAKER)
-function speakJapanese(text, callback) {
+// 3. FIX BUG AUDIO CHROME (GLOBAL UTTERANCE)
+function speakJapanese(text) {
     if (!('speechSynthesis' in window)) {
-        if (callback) callback();
+        setGameState(STATE.IDLE);
         return;
     }
 
-    window.speechSynthesis.cancel(); // Bersihkan antrean suara lama
+    window.speechSynthesis.cancel(); 
     clearTimeout(ttsTimeout);
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'ja-JP';
-    utterance.rate = 0.9; // Kecepatan ideal untuk belajar
+    // Gunakan variabel global agar tidak dihapus oleh browser
+    globalUtterance = new SpeechSynthesisUtterance(text);
+    globalUtterance.lang = 'ja-JP';
+    globalUtterance.rate = 0.9; 
 
     const gender = document.getElementById('audio-gender').value;
-    utterance.pitch = (gender === "female") ? 1.1 : 0.85;
+    globalUtterance.pitch = (gender === "female") ? 1.1 : 0.85;
 
     let hasEnded = false;
 
@@ -168,31 +188,32 @@ function speakJapanese(text, callback) {
             hasEnded = true;
             clearTimeout(ttsTimeout);
             setGameState(STATE.IDLE);
-            if (callback) callback();
         }
     };
 
-    utterance.onend = finishSpeech;
-    utterance.onerror = (e) => {
+    globalUtterance.onend = finishSpeech;
+    
+    globalUtterance.onerror = (e) => {
         console.warn("TTS Error:", e);
         finishSpeech();
     };
 
     setGameState(STATE.SPEAKING);
-    window.speechSynthesis.speak(utterance);
+    window.speechSynthesis.speak(globalUtterance);
 
-    // Safety Timeout: Jika browser gagal memicu event 'onend', paksa reset state setelah 12 detik
+    // Fallback: Jika event onend gagal dipanggil browser, reset otomatis berdasarkan panjang teks
+    const estimatedTime = (text.length * 200) + 2000; 
     ttsTimeout = setTimeout(() => {
-        console.warn("TTS Safety timeout triggered.");
-        finishSpeech();
-    }, 12000);
+        if (currentState === STATE.SPEAKING) {
+            console.warn("Fallback TTS Timeout: Mereset state ke IDLE.");
+            finishSpeech();
+        }
+    }, estimatedTime);
 }
 
-// KOMUNIKASI DENGAN BACKEND (GEMINI API)
 async function processConversation(userText) {
     setGameState(STATE.PROCESSING);
 
-    // Simpan pesan user ke history lokal
     if (userText) {
         chatHistory.push({ sender: 'You', text: userText });
     }
@@ -205,9 +226,11 @@ async function processConversation(userText) {
                 userText: userText,
                 currentLevel: currentLevel,
                 currentTopic: currentTopic,
-                history: chatHistory.slice(-6) // Kirim 6 riwayat percakapan terakhir
+                history: chatHistory.slice(-6) 
             })
         });
+
+        if (!response.ok) throw new Error("Gagal mengambil respon");
 
         const data = await response.json();
 
@@ -215,15 +238,15 @@ async function processConversation(userText) {
         const aiReplyId = data.aiReplyId || "";
         const options = data.options || [];
 
-        // Simpan balasan AI ke history
         chatHistory.push({ sender: 'AI', text: aiReplyJa });
 
-        // Tampilkan ke UI Chat
         addChat("AI", aiReplyJa, aiReplyId);
         updateDialogueOptions(options);
 
-        // Putar Audio AI
-        speakJapanese(aiReplyJa);
+        // Putar audio AI setelah UI terupdate
+        setTimeout(() => {
+            speakJapanese(aiReplyJa);
+        }, 100);
 
     } catch (error) {
         console.error("Fetch Error:", error);
@@ -232,7 +255,6 @@ async function processConversation(userText) {
     }
 }
 
-// FUNGSI PENDUKUNG UI
 function addChat(sender, textJa, textId = "") {
     const chatBox = document.getElementById('chat-box');
     const msgDiv = document.createElement('div');
@@ -258,6 +280,10 @@ function updateDialogueOptions(optionsArray) {
         btn.innerText = optionText;
         btn.onclick = () => {
             if (currentState === STATE.PROCESSING) return;
+            // Jika user memilih tombol, matikan suara AI jika masih berbicara
+            if (currentState === STATE.SPEAKING) {
+                window.speechSynthesis.cancel();
+            }
             addChat("You", optionText);
             processConversation(optionText);
         };
